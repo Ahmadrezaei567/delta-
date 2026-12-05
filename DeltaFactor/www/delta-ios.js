@@ -19,3 +19,16 @@
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: function(d){ return !(d && d.files); }});
   } catch(e){}
 })();
+(function(){
+  var H = window.webkit && window.webkit.messageHandlers; if (!H || !H.delta) return;
+  // native PNG drawing when the canvas route fails (same hook the Android build checks)
+  window.DeltaAndroid = { renderHtmlPng: function(html, w, h, name){ H.delta.postMessage({t:'png', html:String(html), w:+w||794, h:+h||1123, name:name||'image.png'}); } };
+  // back gesture: same behavior as the Android back button
+  function sig(){ return (document.body ? document.body.innerHTML.length : 0) + '|' + location.hash + '|' + document.querySelectorAll('[open],.open,.show,.is-open,[aria-modal="true"]').length; }
+  window.__deltaBack = function(){
+    var before = sig();
+    var t = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+    t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+    return sig() !== before;
+  };
+})();

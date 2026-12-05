@@ -23,6 +23,11 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        for edge in [UIRectEdge.left, UIRectEdge.right] {
+            let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeBack(_:)))
+            g.edges = edge
+            view.addGestureRecognizer(g)
+        }
         if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "www") {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
@@ -44,9 +49,53 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
             pc.printInfo = info
             pc.printFormatter = webView.viewPrintFormatter()
             pc.present(animated: true)
+        case "png":
+            let html = (m["html"] as? String) ?? ""
+            let w = CGFloat((m["w"] as? NSNumber)?.doubleValue ?? 794)
+            let h = CGFloat((m["h"] as? NSNumber)?.doubleValue ?? 1123)
+            renderPng(html: html, width: w, height: h, name: (m["name"] as? String) ?? "image.png")
         case "share":
             present(activity([(m["text"] as? String) ?? ""]), animated: true)
         default: break
+        }
+    }
+
+    @objc func edgeBack(_ g: UIScreenEdgePanGestureRecognizer) {
+        if g.state == .ended { webView.evaluateJavaScript("window.__deltaBack && window.__deltaBack()", completionHandler: nil) }
+    }
+
+    // offscreen render of the page's HTML to a PNG, then the share sheet
+    var pngView: WKWebView?
+    var pngJob: (name: String, w: CGFloat, h: CGFloat)?
+    func renderPng(html: String, width: CGFloat, height: CGFloat, name: String) {
+        let v = WKWebView(frame: CGRect(x: -20000, y: 0, width: width, height: height), configuration: WKWebViewConfiguration())
+        v.navigationDelegate = self
+        v.isOpaque = true; v.backgroundColor = .white
+        view.addSubview(v)
+        pngView = v; pngJob = (name, width, height)
+        let base = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "www")?.deletingLastPathComponent()
+        v.loadHTMLString(html, baseURL: base)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === pngView, let job = pngJob else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            webView.evaluateJavaScript("Math.ceil(document.body.scrollHeight)") { r, _ in
+                let fullH = max(job.h, CGFloat((r as? NSNumber)?.doubleValue ?? Double(job.h)))
+                webView.frame.size.height = fullH
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let cfg = WKSnapshotConfiguration()
+                    cfg.rect = CGRect(x: 0, y: 0, width: job.w, height: fullH)
+                    cfg.snapshotWidth = NSNumber(value: Double(job.w * 2 / UIScreen.main.scale))
+                    webView.takeSnapshot(with: cfg) { img, _ in
+                        webView.removeFromSuperview(); self.pngView = nil; self.pngJob = nil
+                        guard let data = img?.pngData() else { return }
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent(job.name)
+                        try? data.write(to: url)
+                        self.present(self.activity([url]), animated: true)
+                    }
+                }
+            }
         }
     }
 
