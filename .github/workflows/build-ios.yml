@@ -1,5 +1,7 @@
 name: Build iOS (unsigned IPA)
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
@@ -23,3 +25,9 @@ jobs:
         with:
           name: DeltaFactor-ipa
           path: DeltaFactor-1.7.2-unsigned.ipa
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.7.2-ios-${{ github.run_number }}
+          name: Delta Factor iOS 1.7.2 (build ${{ github.run_number }})
+          files: DeltaFactor-1.7.2-unsigned.ipa
