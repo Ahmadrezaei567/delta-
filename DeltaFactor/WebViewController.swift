@@ -104,7 +104,7 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
     // the panel's package may be addressed by its numeric id; find the one whose code is our sku
     func sibchePurchase(id: String, sku: String) {
         guard AppDelegate.sibcheReady, WebViewController.skuPlan[sku] != nil else { billingReply(id, ["ok": false]); return }
-        SibcheStoreKit.fetchInAppPurchasePackages { ok, _, list in
+        SibcheStoreKit.fetch(inAppPurchasePackages: { ok, _, list in
             let pkg = (list as? [SibchePackage])?.first { $0.code() == sku || $0.packageId() == sku }
             let pid = pkg?.packageId() ?? sku
             DispatchQueue.main.async {
@@ -115,7 +115,7 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
                     self.billingReply(id, ["ok": false, "msg": err?.message ?? ""])
                 }
             }
-        }
+        })
     }
 
     // active purchases for this Sibche account; lifetime wins over yearly
