@@ -25,7 +25,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     // Sibche returns here after payment / adding credit
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        SibcheStoreKit.openUrl(url, options: options)
+        SibcheStoreKit.open(url, options: options)
         return true
     }
 }

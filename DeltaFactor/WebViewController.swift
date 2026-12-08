@@ -111,7 +111,7 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
                 SibcheStoreKit.purchasePackage(pid) { success, err, purchase in
                     if success, let p = purchase { self.billingReply(id, self.sibcheResult(p, fallbackSku: sku)); return }
                     // already bought: treat it as a restore of that package
-                    if let e = err, e.errorCode?.intValue == 1001 { self.sibcheRestore(id: id); return }
+                    if let e = err, e.errorCode.intValue == 1001 { self.sibcheRestore(id: id); return }
                     self.billingReply(id, ["ok": false, "msg": err?.message ?? ""])
                 }
             }
@@ -121,13 +121,13 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
     // active purchases for this Sibche account; lifetime wins over yearly
     func sibcheRestore(id: String) {
         guard AppDelegate.sibcheReady else { billingReply(id, ["ok": false]); return }
-        SibcheStoreKit.fetchActiveInAppPurchasePackages { ok, _, list in
+        SibcheStoreKit.fetchActive(inAppPurchasePackages: { ok, _, list in
             let items = (list as? [SibchePurchasePackage]) ?? []
             let mine = items.filter { WebViewController.skuPlan[$0.package().code()] != nil }
             let best = mine.first { $0.package().code() == "delta_pro_lifetime" } ?? mine.first
             if ok, let p = best { self.billingReply(id, self.sibcheResult(p, fallbackSku: p.package().code())) }
             else { self.billingReply(id, ["ok": false]) }
-        }
+        })
     }
 
     @objc func edgeBack(_ g: UIScreenEdgePanGestureRecognizer) {
