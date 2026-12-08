@@ -2986,9 +2986,11 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
       '<ul class="x-pro__list">' + PRO_PERKS.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
       fSeg("نوع اشتراک", "proplan", [["Y", "یک‌ساله " + num(PRICES.Y) + " تومان"], ["L", "دائمی " + num(PRICES.L) + " تومان"]], st.pro && st.plan === "Y" ? "L" : "Y") +
       '<div class="x-xacts">' +
-      '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="sibche">خرید از سیبچه</button>' +
+      // store buttons appear only when the native shell built in a working store (window.DeltaBilling); until then only the code
+      (billingOn() ? '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="sibche">خرید از سیبچه</button>' +
       '<button class="btn" type="button" data-act="pro-restore">بازیابی خرید</button>' +
-      '<button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button></div>' +
+      '<button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>'
+      : '<button class="x-btn x-btn--block" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>') + '</div>' +
       '<p class="fineprint x-pro__msg" data-pro-msg aria-live="polite"></p>' +
       '<p class="fineprint">خرید شما با شناسه دستگاه ثبت می‌شود؛ برای انتقال به گوشی جدید با پشتیبانی تماس بگیرید.</p>' +
       '<p class="fineprint">اطلاعات شما همیشه روی همین دستگاه می‌ماند؛ ارتقا فقط سقف‌ها را برمی‌دارد.</p>';
@@ -2998,6 +3000,7 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   /* store purchase: the Android shell may define window.DeltaBilling = { purchase(store, sku) } returning
      a Promise (or value) of true / { ok: true, plan: "Y" | "L" }; without it the buttons say «به‌زودی». */
   // the licence records which store sold it (signed into licenseSig); the iOS build sells through Sibche
+  function billingOn() { var B = window.DeltaBilling; return !!(B && typeof B.purchase === "function"); }
   function storeVia(store) { return store === "sibche" ? "sibche" : store === "myket" ? "myket" : "bazaar"; }
   function proBuy(store) {
     var f = $("sheet-form"), plan = val(f, "proplan") === "L" ? "L" : "Y", B = window.DeltaBilling;
