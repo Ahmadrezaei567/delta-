@@ -15,19 +15,25 @@ jobs:
         run: |
           xcodebuild -project DeltaFactor.xcodeproj -scheme DeltaFactor -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SIBCHE_API_KEY="${{ secrets.SIBCHE_API_KEY }}" build
       - name: Package IPA
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/DeltaFactor.app Payload/
-          zip -qr DeltaFactor-1.7.3-unsigned.ipa Payload
+          FW=Payload/DeltaFactor.app/Frameworks/SibcheStoreKit.framework/SibcheStoreKit
+          for a in i386 x86_64 armv7; do lipo "$FW" -remove $a -output "$FW" 2>/dev/null || true; done
+          xcrun bitcode_strip -r "$FW" -o "$FW" || true
+          lipo -info "$FW"
+          if [ -n "${{ secrets.SIBCHE_API_KEY }}" ]; then echo "Sibche key: set"; else echo "Sibche key: EMPTY"; fi
+          zip -qr DeltaFactor-1.7.4-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: DeltaFactor-ipa
-          path: DeltaFactor-1.7.3-unsigned.ipa
+          path: DeltaFactor-1.7.4-unsigned.ipa
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.7.3-ios-${{ github.run_number }}
-          name: Delta Factor iOS 1.7.3 (build ${{ github.run_number }})
-          files: DeltaFactor-1.7.3-unsigned.ipa
+          tag_name: v1.7.4-ios-${{ github.run_number }}
+          name: Delta Factor iOS 1.7.4 (build ${{ github.run_number }})
+          files: DeltaFactor-1.7.4-unsigned.ipa

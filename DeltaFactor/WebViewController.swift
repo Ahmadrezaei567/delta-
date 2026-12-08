@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import SibcheStoreKit
 
 class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     var webView: WKWebView!
@@ -11,6 +12,18 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
         cfg.userContentController.add(self, name: "delta")
         cfg.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         cfg.websiteDataStore = .default()
+        if AppDelegate.sibcheReady {
+            // window.DeltaBilling only exists when the Sibche key is built in; otherwise the page says «به‌زودی»
+            let js = """
+            (function(){ var H = window.webkit && window.webkit.messageHandlers; if (!H || !H.delta) return;
+              var n = 0, cb = {};
+              window.__deltaBillingCb = function(id, r){ var f = cb[id]; delete cb[id]; if (f) f(r); };
+              function call(op, sku){ return new Promise(function(res){ var id = 'b' + (++n); cb[id] = res; H.delta.postMessage({t:'billing', op:op, sku:sku||'', id:id}); }); }
+              window.DeltaBilling = { store: 'sibche', purchase: function(store, sku){ return call('purchase', sku); }, restore: function(){ return call('restore'); } };
+            })();
+            """
+            cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         webView = WKWebView(frame: .zero, configuration: cfg)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -54,9 +67,66 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
             let w = CGFloat((m["w"] as? NSNumber)?.doubleValue ?? 794)
             let h = CGFloat((m["h"] as? NSNumber)?.doubleValue ?? 1123)
             renderPng(html: html, width: w, height: h, name: (m["name"] as? String) ?? "image.png")
+        case "billing":
+            let id = (m["id"] as? String) ?? ""
+            let sku = (m["sku"] as? String) ?? ""
+            if (m["op"] as? String) == "restore" { sibcheRestore(id: id) } else { sibchePurchase(id: id, sku: sku) }
         case "share":
             present(activity([(m["text"] as? String) ?? ""]), animated: true)
         default: break
+        }
+    }
+
+    // ---- Sibche in-app purchase ----
+    // products in the Sibche panel: code delta_pro_yearly (Y, subscription) and delta_pro_lifetime (L, non-consumable)
+    static let skuPlan = ["delta_pro_yearly": "Y", "delta_pro_lifetime": "L"]
+
+    func billingReply(_ id: String, _ obj: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: obj), let json = String(data: data, encoding: .utf8) else { return }
+        let idJs = id.replacingOccurrences(of: "'", with: "")
+        DispatchQueue.main.async { self.webView.evaluateJavaScript("window.__deltaBillingCb && window.__deltaBillingCb('\(idJs)', \(json))", completionHandler: nil) }
+    }
+
+    static func ymd(_ d: Date?) -> String? {
+        guard let d = d else { return nil }
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+
+    func sibcheResult(_ p: SibchePurchasePackage, fallbackSku: String) -> [String: Any] {
+        let code = p.package().code()
+        let sku = WebViewController.skuPlan[code] != nil ? code : fallbackSku
+        var r: [String: Any] = ["ok": true, "store": "sibche", "plan": WebViewController.skuPlan[sku] ?? "Y", "sku": sku]
+        if let e = WebViewController.ymd(p.expireAt()) { r["exp"] = e }
+        return r
+    }
+
+    // the panel's package may be addressed by its numeric id; find the one whose code is our sku
+    func sibchePurchase(id: String, sku: String) {
+        guard AppDelegate.sibcheReady, WebViewController.skuPlan[sku] != nil else { billingReply(id, ["ok": false]); return }
+        SibcheStoreKit.fetchInAppPurchasePackages { ok, _, list in
+            let pkg = (list as? [SibchePackage])?.first { $0.code() == sku || $0.packageId() == sku }
+            let pid = pkg?.packageId() ?? sku
+            DispatchQueue.main.async {
+                SibcheStoreKit.purchasePackage(pid) { success, err, purchase in
+                    if success, let p = purchase { self.billingReply(id, self.sibcheResult(p, fallbackSku: sku)); return }
+                    // already bought: treat it as a restore of that package
+                    if let e = err, e.errorCode?.intValue == 1001 { self.sibcheRestore(id: id); return }
+                    self.billingReply(id, ["ok": false, "msg": err?.message ?? ""])
+                }
+            }
+        }
+    }
+
+    // active purchases for this Sibche account; lifetime wins over yearly
+    func sibcheRestore(id: String) {
+        guard AppDelegate.sibcheReady else { billingReply(id, ["ok": false]); return }
+        SibcheStoreKit.fetchActiveInAppPurchasePackages { ok, _, list in
+            let items = (list as? [SibchePurchasePackage]) ?? []
+            let mine = items.filter { WebViewController.skuPlan[$0.package().code()] != nil }
+            let best = mine.first { $0.package().code() == "delta_pro_lifetime" } ?? mine.first
+            if ok, let p = best { self.billingReply(id, self.sibcheResult(p, fallbackSku: p.package().code())) }
+            else { self.billingReply(id, ["ok": false]) }
         }
     }
 

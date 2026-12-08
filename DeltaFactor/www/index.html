@@ -2986,8 +2986,7 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
       '<ul class="x-pro__list">' + PRO_PERKS.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
       fSeg("نوع اشتراک", "proplan", [["Y", "یک‌ساله " + num(PRICES.Y) + " تومان"], ["L", "دائمی " + num(PRICES.L) + " تومان"]], st.pro && st.plan === "Y" ? "L" : "Y") +
       '<div class="x-xacts">' +
-      '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="bazaar">خرید از بازار</button>' +
-      '<button class="btn" type="button" data-act="pro-buy" data-id="myket">خرید از مایکت</button>' +
+      '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="sibche">خرید از سیبچه</button>' +
       '<button class="btn" type="button" data-act="pro-restore">بازیابی خرید</button>' +
       '<button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button></div>' +
       '<p class="fineprint x-pro__msg" data-pro-msg aria-live="polite"></p>' +
@@ -2998,13 +2997,15 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   function proMsg(m) { var el = $("sheet-form").querySelector("[data-pro-msg]"); if (el) el.textContent = m; toast(m, 4000); }
   /* store purchase: the Android shell may define window.DeltaBilling = { purchase(store, sku) } returning
      a Promise (or value) of true / { ok: true, plan: "Y" | "L" }; without it the buttons say «به‌زودی». */
+  // the licence records which store sold it (signed into licenseSig); the iOS build sells through Sibche
+  function storeVia(store) { return store === "sibche" ? "sibche" : store === "myket" ? "myket" : "bazaar"; }
   function proBuy(store) {
     var f = $("sheet-form"), plan = val(f, "proplan") === "L" ? "L" : "Y", B = window.DeltaBilling;
     if (!B || typeof B.purchase !== "function") { proMsg(PRO_SOON); return; }
     function done(res) {
       if (!res || res.ok === false) { proMsg("خرید انجام نشد یا لغو شد"); return; }
       var p = res.plan === "L" || res.plan === "Y" ? res.plan : plan;
-      grantPro(p, store === "myket" ? "myket" : "bazaar", null);
+      grantPro(p, storeVia(store), null, p === "Y" && /^\d{4}-\d\d-\d\d$/.test(res.exp || "") ? res.exp : null);
       closeSheet(); toast(proLabel() + " فعال شد", 3500); show();
     }
     var r;
@@ -3019,7 +3020,7 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     function done(res) {
       if (!res || res.ok === false) { proMsg("خریدی برای بازیابی پیدا نشد"); return; }
       var p = res.plan === "L" ? "L" : "Y";
-      grantPro(p, res.store === "myket" ? "myket" : "bazaar", null);
+      grantPro(p, storeVia(res.store), null, p === "Y" && /^\d{4}-\d\d-\d\d$/.test(res.exp || "") ? res.exp : null);
       closeSheet(); toast(proLabel() + " بازیابی شد", 3500); show();
     }
     var r;

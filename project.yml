@@ -9,16 +9,20 @@ targets:
     platform: iOS
     sources:
       - path: DeltaFactor
-        excludes: ["www/**"]
+        excludes: ["www/**", "Frameworks/**"]
       - path: DeltaFactor/www
         type: folder
         buildPhase: resources
+    dependencies:
+      - framework: DeltaFactor/Frameworks/SibcheStoreKit.framework
+        embed: true
+        codeSign: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ir.deltafactor.app
         PRODUCT_NAME: DeltaFactor
-        MARKETING_VERSION: "1.7.3"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "1.7.4"
+        CURRENT_PROJECT_VERSION: "15"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -27,3 +31,6 @@ targets:
         CODE_SIGN_IDENTITY: ""
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: DeltaFactor/Info.plist
+        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/DeltaFactor/Frameworks"]
+        SIBCHE_API_KEY: ""
+        ENABLE_BITCODE: "NO"

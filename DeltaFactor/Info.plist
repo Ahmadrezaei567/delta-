@@ -19,6 +19,9 @@
   <key>NSCameraUsageDescription</key><string>برای گرفتن عکس لوگو، مهر یا کالا</string>
   <key>NSPhotoLibraryUsageDescription</key><string>برای انتخاب لوگو، مهر، امضا یا عکس کالا</string>
   <key>NSPhotoLibraryAddUsageDescription</key><string>برای ذخیره تصویر فاکتور در گالری</string>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleURLName</key><string>ir.deltafactor.app</string><key>CFBundleURLSchemes</key><array><string>deltafactor</string></array></dict></array>
+  <key>LSApplicationQueriesSchemes</key><array><string>newsibche</string><string>sibche</string></array>
+  <key>SibcheApiKey</key><string>$(SIBCHE_API_KEY)</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict>
 </plist>
