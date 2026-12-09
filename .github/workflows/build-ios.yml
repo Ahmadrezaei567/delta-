@@ -26,14 +26,14 @@ jobs:
           xcrun bitcode_strip -r "$FW" -o "$FW" || true
           lipo -info "$FW"
           if [ -n "${{ secrets.SIBCHE_API_KEY }}" ]; then echo "Sibche key: set"; else echo "Sibche key: EMPTY"; fi
-          zip -qr DeltaFactor-1.7.4-unsigned.ipa Payload
+          zip -qr DeltaFactor-1.7.5-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: DeltaFactor-ipa
-          path: DeltaFactor-1.7.4-unsigned.ipa
+          path: DeltaFactor-1.7.5-unsigned.ipa
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.7.4-ios-${{ github.run_number }}
-          name: Delta Factor iOS 1.7.4 (build ${{ github.run_number }})
-          files: DeltaFactor-1.7.4-unsigned.ipa
+          tag_name: v1.7.5-ios-${{ github.run_number }}
+          name: Delta Factor iOS 1.7.5 (build ${{ github.run_number }})
+          files: DeltaFactor-1.7.5-unsigned.ipa

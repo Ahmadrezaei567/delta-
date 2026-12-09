@@ -2990,7 +2990,8 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
       (billingOn() ? '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="sibche">خرید از سیبچه</button>' +
       '<button class="btn" type="button" data-act="pro-restore">بازیابی خرید</button>' +
       '<button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>'
-      : '<button class="x-btn x-btn--block" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>') + '</div>' +
+      : '<button class="x-btn x-btn--block" type="button" data-act="pro-pay">پرداخت کارت‌به‌کارت</button>' +
+      '<button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>') + '</div>' +
       '<p class="fineprint x-pro__msg" data-pro-msg aria-live="polite"></p>' +
       '<p class="fineprint">خرید شما با شناسه دستگاه ثبت می‌شود؛ برای انتقال به گوشی جدید با پشتیبانی تماس بگیرید.</p>' +
       '<p class="fineprint">اطلاعات شما همیشه روی همین دستگاه می‌ماند؛ ارتقا فقط سقف‌ها را برمی‌دارد.</p>';
@@ -3031,8 +3032,38 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     if (r && typeof r.then === "function") r.then(done, function () { proMsg("بازیابی انجام نشد؛ دوباره تلاش کنید"); });
     else if (r !== undefined) done(r);
   }
+  // direct payment (card-to-card): until an in-app store works, the buyer pays by card, sends the receipt + device id, and gets a code
+  var PAY = { card: "6063731272542532", iban: "IR600600000000300365286217", owner: "احمد رضایی", bank: "بانک مهر ایران", phone: "989190039486", phoneShown: "0919 003 9486" };
+  var PAY_PLAN = "Y";
+  function payCardShown() { return PAY.card.replace(/(\d{4})(?=\d)/g, "$1-"); }
+  function payText() {
+    return "سلام، اشتراک «" + (PAY_PLAN === "L" ? "دائمی" : "یک‌ساله") + "» دلتا فاکتور iOS را به مبلغ " + num(PRICES[PAY_PLAN]) + " تومان کارت‌به‌کارت کردم.\nشناسه دستگاه: " + deviceShown() + "\nرسید واریز پیوست است.";
+  }
+  function paySheet() {
+    var f0 = $("sheet-form"); if (f0 && f0.elements["proplan"]) PAY_PLAN = val(f0, "proplan") === "L" ? "L" : "Y";
+    var html = '<p class="x-pro__why">مبلغ قابل پرداخت: <b>' + num(PRICES[PAY_PLAN]) + ' تومان</b> (' + (PAY_PLAN === "L" ? "دائمی" : "یک‌ساله") + ')</p>' +
+      '<div class="x-field"><span>۱. مبلغ را به این کارت واریز کنید</span><span class="x-pro__dev"><b dir="ltr">' + payCardShown() + '</b><button class="btn" type="button" data-act="pay-copy" data-id="card">کپی</button></span></div>' +
+      '<p class="fineprint">به نام ' + PAY.owner + ' — ' + PAY.bank + '</p>' +
+      '<div class="x-field"><span>شماره شبا</span><span class="x-pro__dev"><b dir="ltr" style="font-size:13px">' + PAY.iban + '</b><button class="btn" type="button" data-act="pay-copy" data-id="iban">کپی</button></span></div>' +
+      '<div class="x-field"><span>۲. شناسه دستگاه شما</span><span class="x-pro__dev"><b>' + deviceShown() + '</b><button class="btn" type="button" data-act="pro-copy">کپی</button></span></div>' +
+      '<p class="x-caption">۳. عکس رسید را همراه شناسه دستگاه بفرستید؛ کد فعال‌سازی همین دستگاه برایتان ارسال می‌شود.</p>' +
+      '<div class="x-xacts">' +
+      '<button class="x-btn x-btn--block" type="button" data-act="pay-send" data-id="wa">ارسال رسید در واتساپ</button>' +
+      '<button class="btn" type="button" data-act="pay-send" data-id="tg">ارسال در تلگرام</button>' +
+      '<button class="btn" type="button" data-act="pay-send" data-id="sms">ارسال پیامک</button>' +
+      '<button class="btn" type="button" data-act="pro-code">۴. وارد کردن کد فعال‌سازی</button></div>' +
+      '<p class="fineprint">پشتیبانی: <span dir="ltr">' + PAY.phoneShown + '</span> (واتساپ، تلگرام، بله). کد بدون اینترنت فعال می‌شود.</p>';
+    sheetMenu("پرداخت کارت‌به‌کارت", html);
+  }
+  function paySend(how) {
+    var t = encodeURIComponent(payText()), u;
+    if (how === "wa") u = "https://wa.me/" + PAY.phone + "?text=" + t;
+    else if (how === "tg") { copyText(payText(), "", "متن پیام کپی شد؛ در تلگرام بچسبانید"); u = "https://t.me/+" + PAY.phone; }
+    else u = "sms:+" + PAY.phone + "&body=" + t;
+    var a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+  }
   function codeSheet() {
-    var html = '<p class="x-caption">شناسه‌ی این دستگاه را برای ما بفرستید تا کد فعال‌سازی همین دستگاه را بگیرید. کد بدون اینترنت فعال می‌شود.</p>' +
+    var html = '<p class="x-caption">پس از کارت‌به‌کارت، شناسه‌ی این دستگاه را با رسید به <span dir="ltr">0919 003 9486</span> بفرستید تا کد فعال‌سازی همین دستگاه را بگیرید. کد بدون اینترنت فعال می‌شود.</p>' +
       '<div class="x-field"><span>شناسه دستگاه</span><span class="x-pro__dev"><b>' + deviceShown() + '</b><button class="btn" type="button" data-act="pro-copy">کپی</button></span></div>' +
       fText("کد فعال‌سازی", "pcode", "", 'dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"');
     openSheet("وارد کردن کد فعال‌سازی", html, function (f) {
@@ -5921,6 +5952,9 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     "pro-buy": function (store) { proBuy(store); },
     "pro-restore": proRestore,
     "pro-code": codeSheet,
+    "pro-pay": paySheet,
+    "pay-send": function (how) { paySend(how); },
+    "pay-copy": function (w) { if (w === "iban") copyText(PAY.iban, "", "شماره شبا کپی شد"); else copyText(PAY.card, "", "شماره کارت کپی شد: " + payCardShown()); },
     "pro-copy": function () { copyText(deviceShown(), "", "شناسه دستگاه کپی شد: " + deviceShown()); },
     "cheque-status": function (id, a) {
       var c = find(S.cheques, id), to = a.getAttribute("data-st"); if (!c) return;

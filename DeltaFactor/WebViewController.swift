@@ -179,7 +179,9 @@ class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationD
     // external links open in Safari
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let u = action.request.url, let sc = u.scheme?.lowercased() {
-            let external = ["tel", "mailto", "sms"].contains(sc) || ((sc == "http" || sc == "https") && action.navigationType == .linkActivated)
+            let host = u.host?.lowercased() ?? ""
+            let messenger = (sc == "http" || sc == "https") && ["wa.me", "api.whatsapp.com", "t.me"].contains(host)
+            let external = ["tel", "mailto", "sms", "whatsapp", "tg"].contains(sc) || messenger || ((sc == "http" || sc == "https") && action.navigationType == .linkActivated)
             if external { UIApplication.shared.open(u); decisionHandler(.cancel); return }
         }
         decisionHandler(.allow)
