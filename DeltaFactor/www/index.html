@@ -2776,7 +2776,7 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     watermark: true,        // «ساخته‌شده با دلتا فاکتور» on printed / PDF / image invoices and contracts
     backup: true            // manual on-device backup / restore
   };
-  var PRICES = { Y: 590000, L: 1290000 };   // تومان, shown on the upgrade sheet
+  var PRICES = { H: 750000, Y: 1500000 };   // تومان, iOS 1.7.5: 6-month + yearly; lifetime is no longer sold, old lifetime licences keep working
   var SECRET = "DF-kB0po4vdgsWPCOvrjBxlo8RZpMmEXWdv";
   var PRO_YEAR_DAYS = 365;                   // store purchases; activation codes follow their issue month
   var PERIOD_BASE = 1400;                    // code period = Jalali months since 1400/01 (فروردین ۱۴۰۰ = 0)
@@ -2849,7 +2849,8 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   }
   function normDevice(s) { return String(s || "").toUpperCase().replace(/[^A-Z2-7]/g, ""); }
   // code XXXX-XXXX-XXXX-XXXX: group 1 = base32 of (period × 2 + plan bit, 20 bits), then 12 chars of HMAC(secret, id|plan|period)
-  function codeHead(plan, period) { var v = period * 2 + (plan === "L" ? 1 : 0), s = ""; for (var i = 3; i >= 0; i--) s += B32[(v >>> (5 * i)) & 31]; return s; }
+  var H_OFF = 262144;
+  function codeHead(plan, period) { var v = plan === "H" ? (period + H_OFF) * 2 : period * 2 + (plan === "L" ? 1 : 0), s = ""; for (var i = 3; i >= 0; i--) s += B32[(v >>> (5 * i)) & 31]; return s; }
   function makeCode(deviceId, plan, period) {
     period = Math.max(0, Math.floor(+period || 0));
     var s = base32(hmacSha256(SECRET, normDevice(deviceId) + "|" + plan + "|" + period)).slice(0, 12);
@@ -2860,12 +2861,17 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     var t = String(code || "").replace(/-/g, ""), v = 0;
     if (t.length !== 16) return null;
     for (var i = 0; i < 4; i++) { var k = B32.indexOf(t[i]); if (k < 0) return null; v = v * 32 + k; }
-    return { plan: v & 1 ? "L" : "Y", period: v >>> 1 };
+    if (v & 1) return { plan: "L", period: v >>> 1 };
+    var q = v >>> 1;
+    return q >= H_OFF ? { plan: "H", period: q - H_OFF } : { plan: "Y", period: q };
   }
   function periodOf(jy, jm) { return (jy - PERIOD_BASE) * 12 + (jm - 1); }
   function periodYM(p) { return [PERIOD_BASE + Math.floor(p / 12), (p % 12) + 1]; }
   // a yearly code runs to the end of the 13th month counted from the start of its issue month (one month of grace)
   function periodExp(p) { var ym = periodYM(p + 13); return addDays(jIso(ym[0], ym[1], 1), -1); }
+  // a plan of n months runs to the end of the (n+1)th month counted from its issue month (one month of grace)
+  function periodExpN(p, n) { var ym = periodYM(p + n + 1); return addDays(jIso(ym[0], ym[1], 1), -1); }
+  var PLAN_MONTHS = { H: 6, Y: 12 };
   function periodNow() { return periodOf(TJ[0], TJ[1]); }
   // what a typed code reads as: Persian digits, spaces, dashes and look-alikes (0→O, 1→I, 8→B) forgiven
   function normCode(s) {
@@ -2898,9 +2904,9 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     if (proCache && proCache.key === key) return proCache.st;
     var st = { pro: false, plan: null, exp: null, expired: false };
     var rc = r && r.via === "code" ? readCode(r.code) : null;
-    if (r && (r.plan === "Y" || r.plan === "L") && r.sig === licenseSig(dev, r.plan, r.at, r.exp, r.via, r.code) && (r.via !== "code" || (rc && rc.plan === r.plan && r.code === makeCode(dev, rc.plan, rc.period)))) {
+    if (r && (r.plan === "Y" || r.plan === "L" || r.plan === "H") && r.sig === licenseSig(dev, r.plan, r.at, r.exp, r.via, r.code) && (r.via !== "code" || (rc && rc.plan === r.plan && r.code === makeCode(dev, rc.plan, rc.period)))) {
       st.plan = r.plan; st.exp = r.exp || null;
-      if (r.plan === "Y" && (!r.exp || r.exp < TODAY)) st.expired = true; else st.pro = true;
+      if (r.plan !== "L" && (!r.exp || r.exp < TODAY)) st.expired = true; else st.pro = true;
     }
     proCache = { key: key, st: st };
     return st;
@@ -2908,29 +2914,36 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   function isPro() { return proState().pro; }
   function proLabel() { var s = proState(); return !s.pro ? "نسخه رایگان" : s.plan === "L" ? "حرفه‌ای دائمی" : "حرفه‌ای تا " + jlong(s.exp); }
   function grantPro(plan, via, code, exp0) {
-    var at = TODAY, exp = plan === "Y" ? exp0 || addDays(TODAY, PRO_YEAR_DAYS) : null, dev = deviceId();
+    var at = TODAY, exp = plan !== "L" ? exp0 || addDays(TODAY, PRO_YEAR_DAYS) : null, dev = deviceId();
     writeLicense({ plan: plan, at: at, exp: exp, via: via, code: code || null, sig: licenseSig(dev, plan, at, exp, via, code || null) });
     ctProMark();
   }
   // codes already entered on this device, kept so a code never counts twice
   function usedCodes() { var ls = storage(); try { var a = JSON.parse((ls && ls.getItem(CODES_KEY)) || "[]"); return Array.isArray(a) ? a : []; } catch (err) { return []; } }
   function markUsed(code) { var a = usedCodes(), ls = storage(); if (a.indexOf(code) < 0) a.push(code); try { if (ls) ls.setItem(CODES_KEY, JSON.stringify(a)); } catch (err) { void err; } }
-  // accepts the code if it was made for this device; a yearly code runs from its issue month, not from the day it is typed
+  // n months on top of an expiry; an expiry on the last day of a month stays on the last day
+  function addMonthsEnd(s, n) {
+    var j = toJ(s);
+    if (j[2] !== jMonthLen(j[0], j[1])) return addJMonths(s, n);
+    var t = toJ(addJMonths(jIso(j[0], j[1], 1), n));
+    return jIso(t[0], t[1], jMonthLen(t[0], t[1]));
+  }
+  // accepts the code if it was made for this device; a 6-month / yearly code runs from its issue month, not from the day it is typed
   function activate(input) {
     var code = normCode(input), dev = deviceId(), cur0 = proState(), info = readCode(code), cur = readLicense();
     if (code.replace(/-/g, "").length !== 16) return { ok: false, msg: "کد فعال‌سازی ۱۶ حرف و رقم است، مثل XXXX-XXXX-XXXX-XXXX" };
     if (!info || code !== makeCode(dev, info.plan, info.period)) return { ok: false, msg: "این کد برای شناسه دستگاه " + deviceShown() + " نیست" };
-    var plan = info.plan, exp = plan === "Y" ? periodExp(info.period) : null;
+    var plan = info.plan, months = PLAN_MONTHS[plan] || 0, exp = plan === "L" ? null : periodExpN(info.period, months);
     if (usedCodes().indexOf(code) >= 0 || (cur && cur.code === code)) return { ok: false, msg: "این کد قبلاً روی این دستگاه استفاده شده است" };
-    if (plan === "Y" && exp < TODAY) return { ok: false, msg: "این کد منقضی شده است" };
+    if (plan !== "L" && exp < TODAY) return { ok: false, msg: "این کد منقضی شده است" };
     if (cur0.pro && cur0.plan === "L") return { ok: true, msg: "نسخه حرفه‌ای دائمی از قبل فعال است" };
     // a renewal issued after the running code adds a year on top of what is left
-    var prev = cur0.pro && cur0.plan === "Y" && cur ? readCode(cur.code) : null;
-    if (plan === "Y" && cur0.pro && (!prev || info.period > prev.period)) { var ext = addJMonths(cur0.exp, 12); if (ext > exp) exp = ext; }
-    if (plan === "Y" && cur0.pro && cur0.exp >= exp) { markUsed(code); return { ok: true, msg: "نسخه حرفه‌ای تا " + jlong(cur0.exp) + " فعال است" }; }
+    var prev = cur0.pro && cur0.plan !== "L" && cur ? readCode(cur.code) : null;
+    if (plan !== "L" && cur0.pro && (!prev || info.period > prev.period || prev.plan !== plan)) { var ext = addMonthsEnd(cur0.exp, months); if (ext > exp) exp = ext; }
+    if (plan !== "L" && cur0.pro && cur0.exp >= exp) { markUsed(code); return { ok: true, msg: "نسخه حرفه‌ای تا " + jlong(cur0.exp) + " فعال است" }; }
     markUsed(code);
     grantPro(plan, "code", code, exp);
-    return { ok: true, plan: plan, msg: plan === "L" ? "نسخه حرفه‌ای دائمی فعال شد" : "نسخه حرفه‌ای تا " + jlong(proState().exp) + " فعال شد" };
+    return { ok: true, plan: plan, msg: plan === "L" ? "نسخه حرفه‌ای دائمی فعال شد" : "نسخه حرفه‌ای " + (plan === "H" ? "۶ ماهه" : "یک‌ساله") + " تا " + jlong(proState().exp) + " فعال شد" };
   }
   // the lifetime contract trial: ids of the contracts a free user saved, in their own key so a backup or a wipe never resets it
   function ctTrial() { var ls = storage(); try { var a = JSON.parse((ls && ls.getItem(CT_KEY)) || "[]"); return Array.isArray(a) ? a : []; } catch (err) { return []; } }
@@ -2981,10 +2994,10 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   };
   // the «ارتقا به نسخه حرفه‌ای» sheet
   function upsell(kind) {
-    var st = proState(), why = PRO_WHY[kind] ? PRO_WHY[kind]() : st.pro ? "نسخه‌ی فعلی: " + proLabel() + "." : st.expired ? "اشتراک یک‌ساله در " + jlong(st.exp) + " به پایان رسید؛ برنامه به نسخه رایگان برگشت و همه‌ی اطلاعات سر جایش است." : usageText() + ".";
+    var st = proState(), why = PRO_WHY[kind] ? PRO_WHY[kind]() : st.pro ? "نسخه‌ی فعلی: " + proLabel() + "." : st.expired ? "اشتراک حرفه‌ای در " + jlong(st.exp) + " به پایان رسید؛ برنامه به نسخه رایگان برگشت و همه‌ی اطلاعات سر جایش است." : usageText() + ".";
     var html = (why ? '<p class="x-pro__why">' + why + "</p>" : "") +
       '<ul class="x-pro__list">' + PRO_PERKS.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
-      fSeg("نوع اشتراک", "proplan", [["Y", "یک‌ساله " + num(PRICES.Y) + " تومان"], ["L", "دائمی " + num(PRICES.L) + " تومان"]], st.pro && st.plan === "Y" ? "L" : "Y") +
+      fSeg("نوع اشتراک", "proplan", [["H", "۶ ماهه " + num(PRICES.H) + " تومان"], ["Y", "یک‌ساله " + num(PRICES.Y) + " تومان"]], "Y") +
       '<div class="x-xacts">' +
       // store buttons appear only when the native shell built in a working store (window.DeltaBilling); until then only the code
       (billingOn() ? '<button class="x-btn x-btn--block" type="button" data-act="pro-buy" data-id="sibche">خرید از سیبچه</button>' +
@@ -3008,7 +3021,7 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     if (!B || typeof B.purchase !== "function") { proMsg(PRO_SOON); return; }
     function done(res) {
       if (!res || res.ok === false) { proMsg("خرید انجام نشد یا لغو شد"); return; }
-      var p = res.plan === "L" || res.plan === "Y" ? res.plan : plan;
+      var p = res.plan === "L" || res.plan === "Y" || res.plan === "H" ? res.plan : plan;
       grantPro(p, storeVia(store), null, p === "Y" && /^\d{4}-\d\d-\d\d$/.test(res.exp || "") ? res.exp : null);
       closeSheet(); toast(proLabel() + " فعال شد", 3500); show();
     }
@@ -3037,11 +3050,11 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
   var PAY_PLAN = "Y";
   function payCardShown() { return PAY.card.replace(/(\d{4})(?=\d)/g, "$1-"); }
   function payText() {
-    return "سلام، اشتراک «" + (PAY_PLAN === "L" ? "دائمی" : "یک‌ساله") + "» دلتا فاکتور iOS را به مبلغ " + num(PRICES[PAY_PLAN]) + " تومان کارت‌به‌کارت کردم.\nشناسه دستگاه: " + deviceShown() + "\nرسید واریز پیوست است.";
+    return "سلام، اشتراک «" + (PAY_PLAN === "H" ? "۶ ماهه" : "یک‌ساله") + "» دلتا فاکتور iOS را به مبلغ " + num(PRICES[PAY_PLAN]) + " تومان کارت‌به‌کارت کردم.\nشناسه دستگاه: " + deviceShown() + "\nرسید واریز پیوست است.";
   }
   function paySheet() {
-    var f0 = $("sheet-form"); if (f0 && f0.elements["proplan"]) PAY_PLAN = val(f0, "proplan") === "L" ? "L" : "Y";
-    var html = '<p class="x-pro__why">مبلغ قابل پرداخت: <b>' + num(PRICES[PAY_PLAN]) + ' تومان</b> (' + (PAY_PLAN === "L" ? "دائمی" : "یک‌ساله") + ')</p>' +
+    var f0 = $("sheet-form"); if (f0 && f0.elements["proplan"]) PAY_PLAN = val(f0, "proplan") === "H" ? "H" : "Y";
+    var html = '<p class="x-pro__why">مبلغ قابل پرداخت: <b>' + num(PRICES[PAY_PLAN]) + ' تومان</b> (' + (PAY_PLAN === "H" ? "۶ ماهه" : "یک‌ساله") + ')</p>' +
       '<div class="x-field"><span>۱. مبلغ را به این کارت واریز کنید</span><span class="x-pro__dev"><b dir="ltr">' + payCardShown() + '</b><button class="btn" type="button" data-act="pay-copy" data-id="card">کپی</button></span></div>' +
       '<p class="fineprint">به نام ' + PAY.owner + ' — ' + PAY.bank + '</p>' +
       '<div class="x-field"><span>شماره شبا</span><span class="x-pro__dev"><b dir="ltr" style="font-size:13px">' + PAY.iban + '</b><button class="btn" type="button" data-act="pay-copy" data-id="iban">کپی</button></span></div>' +
@@ -3979,11 +3992,11 @@ eptMIc7magAiTCjjQirtuGWiNoAIE8q4kEo7bpnoDSDChDIupNKOWybOBhBhQhkXUmnHLRN3Axi0agZV
     $("set-pro-badge").innerHTML = badge(proLabel(), ps.pro ? "x-badge--ok" : "");
     $("set-pro-state").textContent = ps.pro
       ? (ps.plan === "L" ? "همه‌ی امکانات بدون محدودیت و برای همیشه فعال است." : "همه‌ی امکانات تا " + jlong(ps.exp) + " فعال است؛ پس از آن برنامه بدون از دست رفتن اطلاعات به نسخه رایگان برمی‌گردد.")
-      : (ps.expired ? "اشتراک یک‌ساله در " + jlong(ps.exp) + " به پایان رسید. " : "") + usageText() + ". یادآوری سررسید، لوگو و مهر و چاپ بدون نشان در نسخه حرفه‌ای است؛ پشتیبان‌گیری دستی همیشه رایگان است.";
+      : (ps.expired ? "اشتراک حرفه‌ای در " + jlong(ps.exp) + " به پایان رسید. " : "") + usageText() + ". یادآوری سررسید، لوگو و مهر و چاپ بدون نشان در نسخه حرفه‌ای است؛ پشتیبان‌گیری دستی همیشه رایگان است.";
     $("set-remind-note").hidden = canCreate("remind");
     $("set-dev").textContent = deviceShown();
     $("set-pro-actions").innerHTML = ps.pro && ps.plan === "L" ? "" :
-      '<button class="btn" type="button" data-act="pro">' + (ps.pro ? "خرید نسخه دائمی" : "ارتقا به نسخه حرفه‌ای") + '</button><button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>';
+      '<button class="btn" type="button" data-act="pro">' + (ps.pro ? "تمدید اشتراک" : "ارتقا به نسخه حرفه‌ای") + '</button><button class="btn" type="button" data-act="pro-code">وارد کردن کد فعال‌سازی</button>';
     var st = S.set, tr = tradeOf();
     $("set-trade").textContent = tr ? "صنف: " + tr.name + " · گروه‌ها، واحدها و قراردادهای پیشنهادی بر همین اساس است." : "صنفی انتخاب نشده است.";
     $("set-days").textContent = fd(st.remindDays) + " روز قبل";
